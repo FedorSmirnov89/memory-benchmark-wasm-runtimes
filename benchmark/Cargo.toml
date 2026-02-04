@@ -72,3 +72,4 @@ opt-level = "s"
 lto = "fat"
 codegen-units = 1
 panic = "immediate-abort"
+strip = true
