@@ -10,11 +10,10 @@ pub async fn wasm_task() {
     let Runtime {
         store,
         module,
-        mut linker,
         ..
     } = runtime;
 
-    let (mut store, running) = match instantiate_module(store, module, &mut linker) {
+    let (mut store, running) = match instantiate_module(store, module) {
         Ok(res) => res,
         Err(err) => {
             defmt::error!("wasm error: {}", err);
