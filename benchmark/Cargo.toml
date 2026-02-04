@@ -1,3 +1,5 @@
+cargo-features = ["panic-immediate-abort"]
+
 [package]
 name = "memory-benchmark"
 version = "0.1.0"
@@ -69,4 +71,4 @@ bindgen = "0.72.1"
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+panic = "immediate-abort"
