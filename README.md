@@ -2,7 +2,8 @@
 
 This repository contains a benchmark suite for measuring the memory footprint of different WebAssembly runtimes when running on microcontrollers.
 
-TODO: Add a information about and link to the corresponding Fosdem talk
+This benchmark was used as part of the FOSDEM 2026 talk “Bringing WebAssembly to constrained devices with Rust”; the recording and slides are available [here](https://fosdem.org/2026/schedule/event/8TDKRT-rust-wasm-embedded/).
+
 
 ## Supported Runtimes
 
