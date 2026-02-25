@@ -1,4 +1,9 @@
-use crate::wamr::{bindings::wasm_runtime_init, platform::register_stack_boundary};
+use core::sync::atomic::Ordering;
+
+use crate::{
+    wamr::{bindings::wasm_runtime_init, platform::register_stack_boundary},
+    CALL_COUNTER,
+};
 
 mod bindings {
     include!(concat!(env!("OUT_DIR"), "/wamr_bindings.rs"));
@@ -97,7 +102,7 @@ fn init_wamr_runtime() -> Result<(), &'static str> {
 /// The caller must ensure that the pointers are valid and that the memory is not corrupted.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn log_host_function(
-    _exec_env: bindings::wasm_exec_env_t,
+    exec_env: bindings::wasm_exec_env_t,
     buffer: *const u8, // Changed from u32 - this is already the converted native pointer!
     length: u32,
 ) {
@@ -106,11 +111,31 @@ pub unsafe extern "C" fn log_host_function(
         return;
     }
 
-    let slice = unsafe { core::slice::from_raw_parts(buffer, length as usize) };
-    if let Ok(msg) = core::str::from_utf8(slice) {
-        defmt::info!("module log: {}", msg);
+    let cur_count = CALL_COUNTER.load(Ordering::Relaxed); // we are the only reader/writer
+
+    let we_are_canceled = cur_count >= 5_000;
+
+    if !we_are_canceled {
+        // the normal "business logic"
+        let slice = unsafe { core::slice::from_raw_parts(buffer, length as usize) };
+        if let Ok(msg) = core::str::from_utf8(slice) {
+            defmt::info!("module says: {}", msg);
+        } else {
+            defmt::info!("module logged using an invalid string");
+        }
+        CALL_COUNTER.store(cur_count + 1, Ordering::Relaxed); // we are the only reader/writer
     } else {
-        defmt::info!("module logged using an invalid string");
+        // the shutdown logic
+        defmt::info!("shutting down module");
+
+        // we should make cleaner wrappers around anything we use from Wamr, but that's future work
+
+        let module_inst = unsafe { bindings::wasm_runtime_get_module_inst(exec_env) };
+        if !module_inst.is_null() {
+            unsafe {
+                bindings::wasm_runtime_set_exception(module_inst, c"SHUTDOWN".as_ptr());
+            }
+        }
     }
 }
 
@@ -226,8 +251,20 @@ fn call_run_function(module_inst: bindings::wasm_module_inst_t) -> Result<(), &'
         let exception = unsafe { bindings::wasm_runtime_get_exception(module_inst) };
 
         if !exception.is_null() {
-            // let exception_str = unsafe { core::ffi::CStr::from_ptr(exception) };
-            return Err("Wasm exception");
+            let msg = unsafe { core::ffi::CStr::from_ptr(exception) }.to_string_lossy();
+            defmt::info!("exception msg: {}", msg.as_ref());
+
+            if msg.as_ref().contains("SHUTDOWN") {
+                // in the real implementation, we will likely return a descriptive error, so that the
+                // function one level above can handle it by either re-initializing the module or requesting
+                // a replacement from upstream
+                defmt::info!(
+                    "this is toooootallly fine. Such controlled shutdown. Much grace. So wow."
+                );
+                return Ok(());
+            } else {
+                return Err("Wasm exception");
+            }
         } else {
             return Err("failed to call 'run' function");
         }

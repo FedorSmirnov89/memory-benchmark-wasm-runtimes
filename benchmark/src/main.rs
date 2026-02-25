@@ -5,7 +5,7 @@ extern crate alloc;
 
 use defmt_rtt as _;
 use embassy_nrf as _;
-use embassy_time as _;
+use embassy_time::{self as _};
 
 #[cfg(feature = "engine-tinywasm")]
 use memory_benchmark::tiny;
